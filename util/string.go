@@ -13,7 +13,7 @@ func init() {
 	rand.NewSource(time.Now().UnixNano())
 }
 
-var letters = []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ~!@#$%^&*_+")
+var letters = []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123456789")
 
 func SplitToIntArr(input string) ([]int64, error) {
 	strs := Split(input, ',')
