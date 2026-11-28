@@ -15,7 +15,7 @@ import (
 var (
 	//代理前缀，会在生成的url前加上这个前缀
 	_proxyPrefix string
-	//存储类型，目前支持aliyunoss和minio
+	//存储类型，支持 aliyunoss、minio 和 qpfs
 	_storageType string
 
 	_endpoint        string
@@ -51,17 +51,10 @@ type UploadInfo struct {
 
 // PutObject 上传文件
 func PutObject(key string, fileHeader *multipart.FileHeader) (gin.H, error) {
-	var provider Provider
-
-	switch _storageType {
-	case "aliyunoss":
-		provider = NewAliyunOss(_endpoint, _accessKeyID, _secretAccessKey, _bucketName)
-	case "minio":
-		provider = NewMinio(_endpoint, _accessKeyID, _secretAccessKey, _bucketName)
-	default:
-		return nil, errors.New("invalid storage type")
+	provider, err := NewProvider(_storageType, _endpoint, _accessKeyID, _secretAccessKey, _bucketName)
+	if err != nil {
+		return nil, err
 	}
-
 	if _prefix != "" {
 		key = fmt.Sprintf("%s/%s", _prefix, key)
 	}
@@ -93,15 +86,9 @@ func PutObject(key string, fileHeader *multipart.FileHeader) (gin.H, error) {
 
 // PresignedGet 获取签名后的文件url
 func PresignedGet(key string, duration time.Duration) (string, error) {
-	var provider Provider
-
-	switch _storageType {
-	case "aliyunoss":
-		provider = NewAliyunOss(_endpoint, _accessKeyID, _secretAccessKey, _bucketName)
-	case "minio":
-		provider = NewMinio(_endpoint, _accessKeyID, _secretAccessKey, _bucketName)
-	default:
-		return "", errors.New("invalid storage type")
+	provider, err := NewProvider(_storageType, _endpoint, _accessKeyID, _secretAccessKey, _bucketName)
+	if err != nil {
+		return "", err
 	}
 
 	urlResp, err := provider.SignUrl(key, duration)
@@ -109,20 +96,14 @@ func PresignedGet(key string, duration time.Duration) (string, error) {
 		return "", err
 	}
 
-	return fmt.Sprintf("%s%s?%s", _proxyPrefix, urlResp.Path, urlResp.RawQuery), nil
+	return fmt.Sprintf("%s%s?%s", _proxyPrefix, urlResp.EscapedPath(), urlResp.RawQuery), nil
 }
 
 // BatchPresignedGet 批量获取签名后的文件url
 func BatchPresignedGet(key string, duration time.Duration) (map[string]gin.H, error) {
-	var provider Provider
-
-	switch _storageType {
-	case "aliyunoss":
-		provider = NewAliyunOss(_endpoint, _accessKeyID, _secretAccessKey, _bucketName)
-	case "minio":
-		provider = NewMinio(_endpoint, _accessKeyID, _secretAccessKey, _bucketName)
-	default:
-		return nil, errors.New("invalid storage type")
+	provider, err := NewProvider(_storageType, _endpoint, _accessKeyID, _secretAccessKey, _bucketName)
+	if err != nil {
+		return nil, err
 	}
 
 	keyList := strings.Split(key, ",")
@@ -137,9 +118,24 @@ func BatchPresignedGet(key string, duration time.Duration) (map[string]gin.H, er
 			return nil, err
 		}
 
-		urlString := fmt.Sprintf("%s%s?%s", _proxyPrefix, signedUrl.Path, signedUrl.RawQuery)
+		urlString := fmt.Sprintf("%s%s?%s", _proxyPrefix, signedUrl.EscapedPath(), signedUrl.RawQuery)
 		urls[key] = gin.H{"url": urlString, "expireAt": time.Now().Add(duration)}
 	}
 
 	return urls, nil
+}
+
+// NewProvider selects a backend without changing callers' business object keys.
+// For qpfs, accessKeyID is appId and secretAccessKey is appSecret.
+func NewProvider(storageType, endpoint, accessKeyID, secretAccessKey, bucketName string) (Provider, error) {
+	switch storageType {
+	case "aliyunoss":
+		return NewAliyunOss(endpoint, accessKeyID, secretAccessKey, bucketName), nil
+	case "minio":
+		return NewMinio(endpoint, accessKeyID, secretAccessKey, bucketName), nil
+	case "qpfs":
+		return NewQpfs(endpoint, accessKeyID, secretAccessKey, bucketName), nil
+	default:
+		return nil, errors.New("invalid storage type")
+	}
 }
